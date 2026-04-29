@@ -1,13 +1,15 @@
 const Joi = require('joi');
 const response = require('../utils/response');
 const logger = require('../utils/logger');
+const { contentValidator, businessValidator, BUSINESS_ERRORS } = require('../utils/validation');
 
 /**
  * 请求参数校验中间件
  * @param {Object} schema - Joi校验规则对象
  * @param {string} location - 参数位置：'body', 'query', 'params'
+ * @param {Object} options - 额外选项
  */
-function validateRequest(schema, location = 'body') {
+function validateRequest(schema, location = 'body', options = {}) {
   return (req, res, next) => {
     const data = location === 'body' ? req.body : 
                  location === 'query' ? req.query : 
@@ -25,14 +27,19 @@ function validateRequest(schema, location = 'body') {
         message: detail.message
       }));
       
-      logger.warn(`参数校验失败: ${JSON.stringify(errors)}`);
+      logger.warn(`参数校验失败: ${JSON.stringify(errors)}`, {
+        context: {
+          method: req.method,
+          url: req.originalUrl,
+          ip: req.ip
+        }
+      });
       
       return res.status(400).json(
         response.error('参数校验失败', 400, errors)
       );
     }
     
-    // 将校验后的数据挂载到req对象上
     if (location === 'body') {
       req.validatedBody = value;
     } else if (location === 'query') {
@@ -46,10 +53,89 @@ function validateRequest(schema, location = 'body') {
 }
 
 /**
+ * 内容安全校验中间件
+ * 检查并清理危险字符
+ * @param {string[]} fields - 要校验的字段
+ */
+function validateContentSecurity(fields = ['title', 'content', 'contact', 'publisher']) {
+  return (req, res, next) => {
+    const data = req.validatedBody || req.body;
+    
+    if (!data || Object.keys(data).length === 0) {
+      return next();
+    }
+    
+    const validationResult = contentValidator.validateAndSanitize(data, fields);
+    
+    if (!validationResult.isValid) {
+      logger.logSecurity(
+        'DANGEROUS_CONTENT_DETECTED',
+        '检测到潜在危险内容',
+        req,
+        { threats: validationResult.threats }
+      );
+      
+      return res.status(400).json(
+        response.error(
+          BUSINESS_ERRORS.DANGEROUS_CONTENT.message,
+          BUSINESS_ERRORS.DANGEROUS_CONTENT.statusCode,
+          { threats: validationResult.threats }
+        )
+      );
+    }
+    
+    if (req.validatedBody) {
+      req.validatedBody = validationResult.sanitizedData;
+    } else {
+      req.body = validationResult.sanitizedData;
+    }
+    
+    next();
+  };
+}
+
+/**
+ * 分类参数校验中间件
+ */
+function validateCategoryParam(req, res, next) {
+  const category = req.query?.category || req.body?.category;
+  
+  if (category && !businessValidator.validateCategory(category)) {
+    logger.warn(`无效的分类参数: ${category}`, {
+      context: { method: req.method, url: req.originalUrl }
+    });
+    
+    return res.status(400).json(
+      response.error('无效的分类参数', 400)
+    );
+  }
+  
+  next();
+}
+
+/**
+ * 状态参数校验中间件
+ */
+function validateStatusParam(req, res, next) {
+  const status = req.query?.status;
+  
+  if (status && !businessValidator.validateStatusParam(status)) {
+    logger.warn(`无效的状态参数: ${status}`, {
+      context: { method: req.method, url: req.originalUrl }
+    });
+    
+    return res.status(400).json(
+      response.error('无效的状态参数', 400)
+    );
+  }
+  
+  next();
+}
+
+/**
  * 预定义的校验规则
  */
 const schemas = {
-  // 创建求助信息
   createHelpInfo: Joi.object({
     title: Joi.string()
       .min(2)
@@ -110,7 +196,6 @@ const schemas = {
       })
   }),
   
-  // 更新求助信息
   updateHelpInfo: Joi.object({
     title: Joi.string()
       .min(2)
@@ -153,7 +238,6 @@ const schemas = {
       })
   }),
   
-  // 查询参数
   queryHelpInfo: Joi.object({
     page: Joi.number()
       .integer()
@@ -200,10 +284,9 @@ const schemas = {
       })
   }),
   
-  // ID参数
   idParam: Joi.object({
     id: Joi.string()
-      .pattern(/^[0-9a-fA-F-]+$/)
+      .pattern(/^[0-9a-fA-F_-]+$/)
       .required()
       .messages({
         'string.base': 'ID必须是字符串',
@@ -215,5 +298,8 @@ const schemas = {
 
 module.exports = {
   validateRequest,
+  validateContentSecurity,
+  validateCategoryParam,
+  validateStatusParam,
   schemas
 };
