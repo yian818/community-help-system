@@ -38,17 +38,27 @@ app.use('/api/help-info', helpInfoRoutes);
 app.get('/', (req, res) => {
   res.json(response.success({
     name: '社区互助信息服务',
-    version: '1.0.0',
-    description: '基于Node.js+Express搭建的社区互助信息后端服务',
+    version: '1.1.0',
+    description: '基于Node.js+Express搭建的社区互助信息后端服务 - 已优化架构',
+    features: [
+      '分层架构设计',
+      '请求参数校验',
+      '特殊字符安全过滤',
+      '全局日志记录',
+      '统一接口响应格式',
+      '过期内容自动下架'
+    ],
     endpoints: {
       health: 'GET /health',
       helpInfo: {
+        statistics: 'GET /api/help-info/statistics',
         list: 'GET /api/help-info',
         detail: 'GET /api/help-info/:id',
         create: 'POST /api/help-info',
         update: 'PUT /api/help-info/:id',
         delete: 'DELETE /api/help-info/:id',
         takeDown: 'POST /api/help-info/:id/take-down',
+        extendExpiration: 'POST /api/help-info/:id/extend-expiration',
         processExpired: 'POST /api/help-info/process-expired'
       }
     }
@@ -66,22 +76,31 @@ const server = app.listen(config.port, () => {
   logger.info(`
 ╔═══════════════════════════════════════════════════════════════╗
 ║                                                                   ║
-║   社区互助信息后端服务已启动                                      ║
+║   社区互助信息后端服务已启动 (v1.1.0)                             ║
 ║                                                                   ║
 ║   服务地址: http://localhost:${config.port}                        ║
 ║   环境: ${config.env}                                              ║
 ║   日志级别: ${config.log.level}                                     ║
 ║                                                                   ║
+║   新增功能:                                                        ║
+║   - 特殊字符安全过滤 (XSS/SQL注入防护)                            ║
+║   - 完善的日志记录 (用户标识/请求环境)                             ║
+║   - 优化的分层架构 (查询/命令/状态服务分离)                        ║
+║   - 新增统计接口 (/api/help-info/statistics)                      ║
+║   - 新增延长有效期接口 (/api/help-info/:id/extend-expiration)    ║
+║                                                                   ║
 ║   API文档:                                                        ║
-║   - GET  /                      服务信息                          ║
-║   - GET  /health                健康检查                          ║
-║   - GET  /api/help-info         获取互助信息列表                  ║
-║   - GET  /api/help-info/:id     获取单个互助信息                  ║
-║   - POST /api/help-info         创建互助信息                      ║
-║   - PUT  /api/help-info/:id     更新互助信息                      ║
-║   - DELETE /api/help-info/:id   删除互助信息                      ║
-║   - POST /api/help-info/:id/take-down  下架互助信息              ║
-║   - POST /api/help-info/process-expired 批量处理过期内容         ║
+║   - GET  /                                          服务信息      ║
+║   - GET  /health                                    健康检查      ║
+║   - GET  /api/help-info/statistics                 统计信息      ║
+║   - GET  /api/help-info                             获取列表      ║
+║   - GET  /api/help-info/:id                         获取详情      ║
+║   - POST /api/help-info                             创建信息      ║
+║   - PUT  /api/help-info/:id                         更新信息      ║
+║   - DELETE /api/help-info/:id                       删除信息      ║
+║   - POST /api/help-info/:id/take-down               下架信息      ║
+║   - POST /api/help-info/:id/extend-expiration       延长有效期    ║
+║   - POST /api/help-info/process-expired             批量处理过期  ║
 ║                                                                   ║
 ╚═══════════════════════════════════════════════════════════════╝
   `);

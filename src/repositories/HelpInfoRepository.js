@@ -1,4 +1,4 @@
-const HelpInfo = require('../models/HelpInfo');
+const { HelpInfo, HELP_INFO_STATUS } = require('../models/HelpInfo');
 const logger = require('../utils/logger');
 
 /**
@@ -7,7 +7,6 @@ const logger = require('../utils/logger');
  */
 class HelpInfoRepository {
   constructor() {
-    // 内存存储
     this.storage = new Map();
     this._initializeSampleData();
   }
@@ -71,7 +70,7 @@ class HelpInfoRepository {
   findById(id) {
     const helpInfo = this.storage.get(id);
     if (helpInfo) {
-      helpInfo.updateStatus();
+      helpInfo.ensureStatusSync();
     }
     return helpInfo || null;
   }
@@ -79,29 +78,21 @@ class HelpInfoRepository {
   /**
    * 查询所有互助信息
    * @param {Object} filters - 过滤条件
-   * @param {string} filters.category - 分类
-   * @param {string} filters.status - 状态：active, expired, all
-   * @param {string} filters.keyword - 关键词
-   * @param {string} filters.publisher - 发布者
    * @returns {Array} 互助信息列表
    */
   findAll(filters = {}) {
     let results = Array.from(this.storage.values());
     
-    // 更新所有状态
-    results.forEach(info => info.updateStatus());
+    results.forEach(info => info.ensureStatusSync());
     
-    // 按分类过滤
     if (filters.category) {
       results = results.filter(info => info.category === filters.category);
     }
     
-    // 按状态过滤
     if (filters.status && filters.status !== 'all') {
       results = results.filter(info => info.status === filters.status);
     }
     
-    // 按关键词过滤
     if (filters.keyword) {
       const keyword = filters.keyword.toLowerCase();
       results = results.filter(info => 
@@ -110,12 +101,10 @@ class HelpInfoRepository {
       );
     }
     
-    // 按发布者过滤
     if (filters.publisher) {
       results = results.filter(info => info.publisher === filters.publisher);
     }
     
-    // 按创建时间倒序排序
     results.sort((a, b) => b.createdAt - a.createdAt);
     
     return results;
@@ -154,17 +143,28 @@ class HelpInfoRepository {
       return null;
     }
     
-    // 更新可编辑字段
+    if (!helpInfo.canEdit()) {
+      logger.warn(`尝试更新已过期的互助信息: ${id}, 当前状态: ${helpInfo.status}`);
+      return null;
+    }
+    
     if (updateData.title !== undefined) helpInfo.title = updateData.title;
     if (updateData.content !== undefined) helpInfo.content = updateData.content;
     if (updateData.contact !== undefined) helpInfo.contact = updateData.contact;
     if (updateData.category !== undefined) helpInfo.category = updateData.category;
+    
     if (updateData.expireDays !== undefined) {
-      helpInfo.expireAt = helpInfo.calculateExpireAt(updateData.expireDays);
+      try {
+        helpInfo.extendExpiration(updateData.expireDays);
+      } catch (error) {
+        logger.warn(`更新互助信息时延长过期时间失败: ${id}, 错误: ${error.message}`);
+        return null;
+      }
+    } else {
+      helpInfo.updatedAt = new Date();
     }
     
-    helpInfo.updatedAt = new Date();
-    helpInfo.updateStatus();
+    helpInfo.ensureStatusSync();
     
     logger.info(`更新互助信息成功: ${id}`);
     return helpInfo;
@@ -198,24 +198,31 @@ class HelpInfoRepository {
       return null;
     }
     
-    helpInfo.status = 'expired';
-    helpInfo.updatedAt = new Date();
+    if (helpInfo.status === HELP_INFO_STATUS.EXPIRED) {
+      logger.info(`互助信息已处于下架状态: ${id}`);
+      return helpInfo;
+    }
     
-    logger.info(`下架互助信息成功: ${id}`);
+    const success = helpInfo.takeDown();
+    if (success) {
+      logger.info(`下架互助信息成功: ${id}`);
+    } else {
+      logger.warn(`下架互助信息失败: ${id}, 当前状态: ${helpInfo.status}`);
+    }
+    
     return helpInfo;
   }
   
   /**
    * 批量处理过期内容
-   * 定期调用此方法来更新所有过期内容的状态
    * @returns {number} 处理的过期内容数量
    */
   processExpired() {
     let count = 0;
     this.storage.forEach((helpInfo) => {
-      if (helpInfo.status === 'active' && helpInfo.isExpired()) {
-        helpInfo.status = 'expired';
-        helpInfo.updatedAt = new Date();
+      const wasActive = helpInfo.status === HELP_INFO_STATUS.ACTIVE;
+      helpInfo.ensureStatusSync();
+      if (wasActive && helpInfo.status === HELP_INFO_STATUS.EXPIRED) {
         count++;
       }
     });
@@ -226,7 +233,25 @@ class HelpInfoRepository {
     
     return count;
   }
+  
+  /**
+   * 检查ID是否存在
+   * @param {string} id - 互助信息ID
+   * @returns {boolean} 是否存在
+   */
+  exists(id) {
+    return this.storage.has(id);
+  }
+  
+  /**
+   * 获取总数
+   * @param {Object} filters - 过滤条件
+   * @returns {number} 总数
+   */
+  count(filters = {}) {
+    const results = this.findAll(filters);
+    return results.length;
+  }
 }
 
-// 导出单例
 module.exports = new HelpInfoRepository();

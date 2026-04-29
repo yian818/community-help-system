@@ -1,209 +1,402 @@
-const helpInfoService = require('../services/HelpInfoService');
+const { helpInfoService } = require('../services/HelpInfoService');
 const response = require('../utils/response');
 const logger = require('../utils/logger');
+const { BUSINESS_ERRORS, createError, isBusinessError } = require('../utils/validation');
 
 /**
  * 互助信息控制器
- * 处理HTTP请求和响应
  */
 class HelpInfoController {
-  /**
-   * 创建互助信息
-   * POST /api/help-info
-   */
   async createHelpInfo(req, res, next) {
     try {
       const data = req.validatedBody;
-      logger.info(`接收到创建互助信息请求, 标题: ${data.title}`);
       
-      const result = await helpInfoService.createHelpInfo(data);
+      logger.logOperation('CREATE', 'HelpInfo', null, req, {
+        title: data.title,
+        publisher: data.publisher
+      });
+      
+      const result = await helpInfoService.createHelpInfo(data, req);
       
       if (result.success) {
-        return res.status(201).json(
-          response.success(result.data, result.message, 201)
-        );
+        res.locals.helpInfoId = result.data.id;
+        
+        return res.status(201).json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: result.data,
+          statusCode: 201,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      return res.status(500).json(
-        response.error(result.message, 500)
-      );
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
       next(error);
     }
   }
   
-  /**
-   * 根据ID获取互助信息
-   * GET /api/help-info/:id
-   */
   async getHelpInfoById(req, res, next) {
     try {
       const { id } = req.validatedParams;
-      logger.info(`接收到查询互助信息请求, ID: ${id}`);
       
-      const result = await helpInfoService.getHelpInfoById(id);
+      logger.logOperation('QUERY', 'HelpInfo', id, req);
+      
+      const result = await helpInfoService.getHelpInfoById(id, req);
       
       if (result.success) {
-        return res.json(response.success(result.data, result.message));
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: result.data,
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      if (result.code === 'NOT_FOUND') {
-        return res.status(404).json(
-          response.error(result.message, 404)
-        );
+      if (result.code === 'NOT_FOUND' || result.code === 'HELP_INFO_NOT_FOUND') {
+        return res.status(404).json({
+          code: result.code,
+          message: result.message,
+          userMessage: result.message,
+          statusCode: 404,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      return res.status(500).json(
-        response.error(result.message, 500)
-      );
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
       next(error);
     }
   }
   
-  /**
-   * 获取互助信息列表
-   * GET /api/help-info
-   */
   async getHelpInfoList(req, res, next) {
     try {
       const params = req.validatedQuery;
-      logger.info(`接收到查询互助信息列表请求, 参数: ${JSON.stringify(params)}`);
       
-      const result = await helpInfoService.getHelpInfoList(params);
+      logger.logOperation('QUERY_LIST', 'HelpInfo', null, req, {
+        params: {
+          page: params.page,
+          pageSize: params.pageSize,
+          category: params.category,
+          status: params.status
+        }
+      });
+      
+      const result = await helpInfoService.getHelpInfoList(params, req);
       
       if (result.success) {
-        return res.json(
-          response.paginate(
-            result.data.list,
-            result.data.total,
-            result.data.page,
-            result.data.pageSize,
-            result.message
-          )
-        );
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: {
+            list: result.data.list,
+            pagination: {
+              page: result.data.page,
+              pageSize: result.data.pageSize,
+              total: result.data.total,
+              totalPages: Math.ceil(result.data.total / result.data.pageSize) || 0
+            }
+          },
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      return res.status(500).json(
-        response.error(result.message, 500)
-      );
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
       next(error);
     }
   }
   
-  /**
-   * 更新互助信息
-   * PUT /api/help-info/:id
-   */
   async updateHelpInfo(req, res, next) {
     try {
       const { id } = req.validatedParams;
       const updateData = req.validatedBody;
-      logger.info(`接收到更新互助信息请求, ID: ${id}`);
       
-      const result = await helpInfoService.updateHelpInfo(id, updateData);
+      logger.logOperation('UPDATE', 'HelpInfo', id, req, {
+        fields: Object.keys(updateData)
+      });
+      
+      const result = await helpInfoService.updateHelpInfo(id, updateData, req);
       
       if (result.success) {
-        return res.json(response.success(result.data, result.message));
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: result.data,
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      if (result.code === 'NOT_FOUND') {
-        return res.status(404).json(
-          response.error(result.message, 404)
-        );
+      if (result.code === 'NOT_FOUND' || result.code === 'HELP_INFO_NOT_FOUND') {
+        return res.status(404).json({
+          code: result.code,
+          message: result.message,
+          userMessage: result.message,
+          statusCode: 404,
+          timestamp: new Date().toISOString()
+        });
       }
       
       if (result.code === 'EXPIRED') {
-        return res.status(400).json(
-          response.error(result.message, 400)
-        );
+        return res.status(400).json({
+          code: result.code,
+          message: result.message,
+          userMessage: result.message,
+          statusCode: 400,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      return res.status(500).json(
-        response.error(result.message, 500)
-      );
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
       next(error);
     }
   }
   
-  /**
-   * 删除互助信息
-   * DELETE /api/help-info/:id
-   */
   async deleteHelpInfo(req, res, next) {
     try {
       const { id } = req.validatedParams;
-      logger.info(`接收到删除互助信息请求, ID: ${id}`);
       
-      const result = await helpInfoService.deleteHelpInfo(id);
+      logger.logOperation('DELETE', 'HelpInfo', id, req);
+      
+      const result = await helpInfoService.deleteHelpInfo(id, req);
       
       if (result.success) {
-        return res.json(response.success(null, result.message));
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: null,
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      if (result.code === 'NOT_FOUND') {
-        return res.status(404).json(
-          response.error(result.message, 404)
-        );
+      if (result.code === 'NOT_FOUND' || result.code === 'HELP_INFO_NOT_FOUND') {
+        return res.status(404).json({
+          code: result.code,
+          message: result.message,
+          userMessage: result.message,
+          statusCode: 404,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      return res.status(500).json(
-        response.error(result.message, 500)
-      );
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
       next(error);
     }
   }
   
-  /**
-   * 下架互助信息
-   * POST /api/help-info/:id/take-down
-   */
   async takeDownHelpInfo(req, res, next) {
     try {
       const { id } = req.validatedParams;
-      logger.info(`接收到下架互助信息请求, ID: ${id}`);
       
-      const result = await helpInfoService.takeDownHelpInfo(id);
+      logger.logOperation('TAKE_DOWN', 'HelpInfo', id, req);
+      
+      const result = await helpInfoService.takeDownHelpInfo(id, req);
       
       if (result.success) {
-        return res.json(response.success(result.data, result.message));
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: result.data,
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      if (result.code === 'NOT_FOUND') {
-        return res.status(404).json(
-          response.error(result.message, 404)
-        );
+      if (result.code === 'NOT_FOUND' || result.code === 'HELP_INFO_NOT_FOUND') {
+        return res.status(404).json({
+          code: result.code,
+          message: result.message,
+          userMessage: result.message,
+          statusCode: 404,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      return res.status(500).json(
-        response.error(result.message, 500)
-      );
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
       next(error);
     }
   }
   
-  /**
-   * 批量处理过期内容
-   * POST /api/help-info/process-expired
-   */
   async processExpiredContent(req, res, next) {
     try {
-      logger.info('接收到批量处理过期内容请求');
+      logger.logOperation('PROCESS_EXPIRED', 'HelpInfo', null, req);
       
-      const result = await helpInfoService.processExpiredContent();
+      const result = await helpInfoService.processExpiredContent(req);
       
       if (result.success) {
-        return res.json(response.success(result.data, result.message));
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: result.data,
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
       }
       
-      return res.status(500).json(
-        response.error(result.message, 500)
-      );
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
+      next(error);
+    }
+  }
+  
+  async extendExpiration(req, res, next) {
+    try {
+      const { id } = req.validatedParams;
+      const { days } = req.validatedBody || req.body;
+      
+      if (!days || typeof days !== 'number' || days <= 0) {
+        const err = createError(BUSINESS_ERRORS.INVALID_INPUT, {
+          field: 'days',
+          reason: '必须提供大于0的整数'
+        });
+        return res.status(err.statusCode).json(err.toJSON());
+      }
+      
+      logger.logOperation('EXTEND_EXPIRATION', 'HelpInfo', id, req, { days });
+      
+      const result = await helpInfoService.extendExpiration(id, days, req);
+      
+      if (result.success) {
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: result.data,
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
+      }
+      
+      if (result.code === 'NOT_FOUND' || result.code === 'HELP_INFO_NOT_FOUND') {
+        return res.status(404).json({
+          code: result.code,
+          message: result.message,
+          userMessage: result.message,
+          statusCode: 404,
+          timestamp: new Date().toISOString()
+        });
+      }
+      
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
+    } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
+      next(error);
+    }
+  }
+  
+  async getStatistics(req, res, next) {
+    try {
+      logger.logOperation('QUERY_STATISTICS', 'HelpInfo', null, req);
+      
+      const result = await helpInfoService.getStatistics(req);
+      
+      if (result.success) {
+        return res.json({
+          code: 'SUCCESS',
+          message: result.message,
+          data: result.data,
+          statusCode: 200,
+          timestamp: new Date().toISOString()
+        });
+      }
+      
+      const statusCode = result.statusCode || 500;
+      return res.status(statusCode).json({
+        code: result.code || 'OPERATION_FAILED',
+        message: result.message,
+        userMessage: result.message,
+        statusCode: statusCode,
+        timestamp: new Date().toISOString()
+      });
+    } catch (error) {
+      if (isBusinessError(error)) {
+        return res.status(error.statusCode).json(error.toJSON());
+      }
       next(error);
     }
   }
