@@ -15,34 +15,207 @@ const SPECIAL_CHAR_PATTERNS = {
 
 /**
  * 业务错误码
+ * 格式规范：
+ * - 4xx: 客户端错误
+ * - 5xx: 服务端错误
  */
 const BUSINESS_ERRORS = {
   NOT_FOUND: {
     code: 'NOT_FOUND',
+    message: '资源不存在',
+    statusCode: 404,
+    userMessage: '您访问的资源不存在，请检查是否正确'
+  },
+  HELP_INFO_NOT_FOUND: {
+    code: 'HELP_INFO_NOT_FOUND',
     message: '互助信息不存在',
-    statusCode: 404
+    statusCode: 404,
+    userMessage: '该互助信息不存在或已被删除'
   },
   EXPIRED: {
     code: 'EXPIRED',
-    message: '该互助信息已过期，无法编辑',
-    statusCode: 400
+    message: '资源已过期',
+    statusCode: 400,
+    userMessage: '该互助信息已过期，无法编辑'
   },
   INVALID_INPUT: {
     code: 'INVALID_INPUT',
     message: '输入参数无效',
-    statusCode: 400
+    statusCode: 400,
+    userMessage: '请检查您的输入是否正确'
+  },
+  INVALID_TITLE: {
+    code: 'INVALID_TITLE',
+    message: '标题格式无效',
+    statusCode: 400,
+    userMessage: '标题长度应在2-100个字符之间'
+  },
+  INVALID_CONTENT: {
+    code: 'INVALID_CONTENT',
+    message: '内容格式无效',
+    statusCode: 400,
+    userMessage: '内容长度应在10-5000个字符之间'
+  },
+  INVALID_CONTACT: {
+    code: 'INVALID_CONTACT',
+    message: '联系方式格式无效',
+    statusCode: 400,
+    userMessage: '请提供有效的联系方式'
+  },
+  INVALID_CATEGORY: {
+    code: 'INVALID_CATEGORY',
+    message: '分类无效',
+    statusCode: 400,
+    userMessage: '请选择有效的分类'
   },
   DANGEROUS_CONTENT: {
     code: 'DANGEROUS_CONTENT',
     message: '内容包含危险字符或恶意代码',
-    statusCode: 400
+    statusCode: 400,
+    userMessage: '内容包含不安全字符，请检查后重新提交'
+  },
+  RATE_LIMIT_EXCEEDED: {
+    code: 'RATE_LIMIT_EXCEEDED',
+    message: '请求频率超限',
+    statusCode: 429,
+    userMessage: '您的操作过于频繁，请稍后再试'
+  },
+  CREATE_RATE_LIMIT: {
+    code: 'CREATE_RATE_LIMIT',
+    message: '发布频率超限',
+    statusCode: 429,
+    userMessage: '发布过于频繁，请稍后再试（每分钟最多5条）'
+  },
+  UPDATE_RATE_LIMIT: {
+    code: 'UPDATE_RATE_LIMIT',
+    message: '更新频率超限',
+    statusCode: 429,
+    userMessage: '操作过于频繁，请稍后再试'
+  },
+  DUPLICATE_CONTENT: {
+    code: 'DUPLICATE_CONTENT',
+    message: '检测到重复内容',
+    statusCode: 409,
+    userMessage: '您发布的内容与近期发布的内容过于相似，请修改后重试'
+  },
+  CONTENT_TOO_SHORT: {
+    code: 'CONTENT_TOO_SHORT',
+    message: '内容过短',
+    statusCode: 400,
+    userMessage: '请提供更详细的内容描述'
+  },
+  CONTENT_TOO_LONG: {
+    code: 'CONTENT_TOO_LONG',
+    message: '内容过长',
+    statusCode: 400,
+    userMessage: '内容超出最大长度限制，请精简后再试'
+  },
+  UNAUTHORIZED: {
+    code: 'UNAUTHORIZED',
+    message: '未授权访问',
+    statusCode: 401,
+    userMessage: '请先登录后再操作'
+  },
+  FORBIDDEN: {
+    code: 'FORBIDDEN',
+    message: '禁止访问',
+    statusCode: 403,
+    userMessage: '您没有权限执行此操作'
+  },
+  CONFLICT: {
+    code: 'CONFLICT',
+    message: '资源冲突',
+    statusCode: 409,
+    userMessage: '操作冲突，请刷新后重试'
+  },
+  TOO_MANY_REQUESTS: {
+    code: 'TOO_MANY_REQUESTS',
+    message: '请求过多',
+    statusCode: 429,
+    userMessage: '服务器繁忙，请稍后再试'
+  },
+  SERVICE_UNAVAILABLE: {
+    code: 'SERVICE_UNAVAILABLE',
+    message: '服务不可用',
+    statusCode: 503,
+    userMessage: '服务暂时不可用，请稍后再试'
+  },
+  TIMEOUT: {
+    code: 'TIMEOUT',
+    message: '请求超时',
+    statusCode: 504,
+    userMessage: '请求超时，请稍后再试'
   },
   OPERATION_FAILED: {
     code: 'OPERATION_FAILED',
-    message: '操作失败，请稍后重试',
-    statusCode: 500
+    message: '操作失败',
+    statusCode: 500,
+    userMessage: '操作失败，请稍后重试'
+  },
+  DATABASE_ERROR: {
+    code: 'DATABASE_ERROR',
+    message: '数据库错误',
+    statusCode: 500,
+    userMessage: '数据操作失败，请稍后重试'
+  },
+  VALIDATION_ERROR: {
+    code: 'VALIDATION_ERROR',
+    message: '数据校验失败',
+    statusCode: 400,
+    userMessage: '请检查您的输入是否正确'
+  },
+  INVALID_ID: {
+    code: 'INVALID_ID',
+    message: 'ID格式无效',
+    statusCode: 400,
+    userMessage: '无效的资源ID格式'
   }
 };
+
+/**
+ * 自定义业务错误类
+ */
+class BusinessError extends Error {
+  constructor(errorDef, details = null) {
+    super(errorDef.message);
+    this.name = 'BusinessError';
+    this.code = errorDef.code;
+    this.statusCode = errorDef.statusCode;
+    this.userMessage = errorDef.userMessage;
+    this.details = details;
+    this.timestamp = new Date().toISOString();
+  }
+  
+  toJSON() {
+    return {
+      code: this.code,
+      message: this.message,
+      userMessage: this.userMessage,
+      statusCode: this.statusCode,
+      details: this.details,
+      timestamp: this.timestamp
+    };
+  }
+}
+
+/**
+ * 创建业务错误的便捷方法
+ * @param {Object} errorDef - 错误定义
+ * @param {Object} details - 详细信息
+ * @returns {BusinessError} 业务错误对象
+ */
+function createError(errorDef, details = null) {
+  return new BusinessError(errorDef, details);
+}
+
+/**
+ * 检查是否为业务错误
+ * @param {Error} error - 错误对象
+ * @returns {boolean} 是否为业务错误
+ */
+function isBusinessError(error) {
+  return error instanceof BusinessError || error.name === 'BusinessError';
+}
 
 /**
  * 输入内容安全验证器
@@ -349,8 +522,11 @@ module.exports = {
   ContentValidator,
   BusinessValidator,
   OperationContext,
+  BusinessError,
   contentValidator,
   businessValidator,
   BUSINESS_ERRORS,
-  SPECIAL_CHAR_PATTERNS
+  SPECIAL_CHAR_PATTERNS,
+  createError,
+  isBusinessError
 };
